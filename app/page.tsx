@@ -1,18 +1,4 @@
-import { Suspense } from "react";
-import HelpForm from "@/components/HelpForm";
-import HelpBoard from "@/components/HelpBoard";
-import AutoRefresh from "@/components/AutoRefresh";
-
-function BoardSkeleton() {
-  return (
-    <div className="space-y-3" aria-busy="true">
-      <div className="h-16 animate-pulse rounded-2xl bg-slate-200/70" />
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="h-28 animate-pulse rounded-2xl bg-slate-200/70" />
-      ))}
-    </div>
-  );
-}
+import HelpApp from "@/components/HelpApp";
 
 export default function Home() {
   return (
@@ -26,17 +12,8 @@ export default function Home() {
         </p>
       </header>
 
-      <HelpForm />
-
-      <section className="mt-10" aria-labelledby="board-title">
-        <h2 id="board-title" className="mb-3 text-xl font-bold text-slate-800">
-          📋 실시간 도움 요청 현황
-        </h2>
-        <AutoRefresh />
-        <Suspense fallback={<BoardSkeleton />}>
-          <HelpBoard />
-        </Suspense>
-      </section>
+      {/* 등록·조회·해결·삭제 모두 /api/requests Route Handler를 통해 처리 */}
+      <HelpApp />
     </main>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
-import { resolveHelpRequest } from "@/app/actions";
+import { useState } from "react";
+import { deleteRequest, resolveRequest } from "@/lib/api-client";
 import type { HelpRequest } from "@/lib/supabase";
 
 const CATEGORY_STYLES: Record<string, string> = {
@@ -14,27 +14,44 @@ const CATEGORY_STYLES: Record<string, string> = {
 type Props = {
   request: HelpRequest;
   displayTime: string;
+  onResolved: (updated: HelpRequest) => void;
+  onDeleted: (id: string) => void;
 };
 
-export default function RequestCard({ request, displayTime }: Props) {
-  const [resolved, setOptimisticResolved] = useOptimistic(request.is_resolved);
-  const [pending, startTransition] = useTransition();
+export default function RequestCard({ request, displayTime, onResolved, onDeleted }: Props) {
+  const [busy, setBusy] = useState<"resolve" | "delete" | null>(null);
   const [error, setError] = useState("");
 
-  function handleResolve() {
+  // 낙관적 표시: PATCH 응답을 기다리는 동안 바로 '해결 완료'로 보여줌
+  const resolved = request.is_resolved || busy === "resolve";
+
+  async function handleResolve() {
     setError("");
-    startTransition(async () => {
-      setOptimisticResolved(true);
-      const result = await resolveHelpRequest(request.id);
-      if (!result.ok) setError(result.message ?? "해결 처리에 실패했어요.");
-    });
+    setBusy("resolve");
+    const result = await resolveRequest(request.id);
+    setBusy(null);
+    if (result.ok) onResolved(result.data.request);
+    else setError(result.error);
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`'${request.student_info}' 학생의 요청을 삭제할까요?`)) return;
+    setError("");
+    setBusy("delete");
+    const result = await deleteRequest(request.id);
+    if (result.ok) {
+      onDeleted(request.id);
+    } else {
+      setBusy(null);
+      setError(result.error);
+    }
   }
 
   return (
     <li
       className={`flex flex-col gap-3 rounded-2xl border-2 p-4 transition sm:flex-row sm:items-center sm:gap-4 sm:p-5 ${
         resolved ? "border-slate-200 bg-slate-50 opacity-75" : "border-orange-200 bg-white shadow-sm"
-      }`}
+      } ${busy === "delete" ? "opacity-40" : ""}`}
     >
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -62,19 +79,34 @@ export default function RequestCard({ request, displayTime }: Props) {
           </time>
         </div>
         <p className="text-lg break-words text-slate-700">{request.message}</p>
-        {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-sm font-medium text-red-600">
+            {error}
+          </p>
+        )}
       </div>
 
-      {!resolved && (
+      <div className="flex shrink-0 gap-2 sm:self-center">
+        {!resolved && (
+          <button
+            type="button"
+            onClick={handleResolve}
+            disabled={busy !== null}
+            className="flex-1 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 sm:flex-none"
+          >
+            해결 완료
+          </button>
+        )}
         <button
           type="button"
-          onClick={handleResolve}
-          disabled={pending}
-          className="shrink-0 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 sm:self-center"
+          onClick={handleDelete}
+          disabled={busy !== null}
+          aria-label={`${request.student_info} 요청 삭제`}
+          className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 font-semibold text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
         >
-          해결 완료
+          {busy === "delete" ? "삭제 중…" : "삭제"}
         </button>
-      )}
+      </div>
     </li>
   );
 }

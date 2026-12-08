@@ -1,39 +1,59 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import { createHelpRequest, type HelpFormState } from "@/app/actions";
-import { CATEGORIES, MESSAGE_MAX, STUDENT_INFO_MAX } from "@/lib/validate";
+import { useRef, useState, type FormEvent } from "react";
+import { createRequest } from "@/lib/api-client";
+import type { HelpRequest } from "@/lib/supabase";
+import { CATEGORIES, MESSAGE_MAX, STUDENT_INFO_MAX, validateHelpRequest } from "@/lib/validate";
 
-const initialState: HelpFormState = { status: "idle", message: "" };
+type FormState = { status: "idle" | "success" | "error"; message: string };
 
 const inputClass =
   "w-full rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-lg outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/20";
 
-export default function HelpForm() {
+export default function HelpForm({ onCreated }: { onCreated: (created: HelpRequest) => void }) {
   const [studentInfo, setStudentInfo] = useState("");
   const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
+  const [state, setState] = useState<FormState>({ status: "idle", message: "" });
+  const [pending, setPending] = useState(false);
   const messageRef = useRef<HTMLInputElement>(null);
 
-  const [state, formAction, pending] = useActionState(
-    async (prev: HelpFormState, formData: FormData) => {
-      const result = await createHelpRequest(prev, formData);
-      // 성공 시 유형·내용만 비우고 학번·이름은 유지
-      if (result.status === "success") {
-        setCategory("");
-        setMessage("");
-      }
-      return result;
-    },
-    initialState,
-  );
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pending) return;
+
+    // 1차 검증은 화면에서 바로 (최종 검증은 API Route가 다시 수행)
+    const checked = validateHelpRequest(studentInfo, category, message);
+    if (!checked.ok) {
+      setState({ status: "error", message: checked.error });
+      return;
+    }
+
+    setPending(true);
+    const result = await createRequest({
+      student_info: checked.studentInfo,
+      category: checked.category,
+      message: checked.message,
+    });
+    setPending(false);
+
+    if (!result.ok) {
+      setState({ status: "error", message: result.error });
+      return;
+    }
+    // 성공 시 유형·내용만 비우고 학번·이름은 유지
+    setCategory("");
+    setMessage("");
+    setState({ status: "success", message: result.data.message });
+    onCreated(result.data.request);
+  }
 
   const studentInfoLen = [...studentInfo].length;
   const messageLen = [...message].length;
 
   return (
     <form
-      action={formAction}
+      onSubmit={handleSubmit}
       className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
     >
       <h2 className="text-xl font-bold text-slate-800">✋ 도움 요청하기</h2>

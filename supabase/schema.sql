@@ -32,6 +32,12 @@ create policy "anyone can resolve" on help_requests
   for update using (true) with check (is_resolved = true);
 
 -- 최근 Supabase 프로젝트는 새 테이블에 anon 권한을 자동 부여하지 않음 → 명시적으로 부여
--- update는 is_resolved 컬럼만 가능 (내용·이름 수정 불가), 삭제 불가
+-- update는 is_resolved 컬럼만 가능 (내용·이름 수정 불가)
 grant select, insert on public.help_requests to anon, authenticated;
 grant update (is_resolved) on public.help_requests to anon, authenticated;
+
+-- 삭제 허용 (DELETE /api/requests/:id — 교사가 잘못 올라온 요청을 지울 때)
+-- ⚠ 기존 DB에도 이 블록을 SQL Editor에서 한 번 실행해야 삭제가 동작함
+drop policy if exists "anyone can delete" on help_requests;
+create policy "anyone can delete" on help_requests for delete using (true);
+grant delete on public.help_requests to anon, authenticated;
